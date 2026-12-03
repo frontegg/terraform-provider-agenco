@@ -59,6 +59,7 @@ type McpSourceResourceModel struct {
 	Scopes                   types.List            `tfsdk:"scopes"`
 	ClientID                 types.String          `tfsdk:"client_id"`
 	ClientSecret             types.String          `tfsdk:"client_secret"`
+	ForwardUserToken         types.Bool            `tfsdk:"forward_user_token"`
 	VendorID                 types.String          `tfsdk:"vendor_id"`
 	Secret                   types.String          `tfsdk:"secret"`
 }
@@ -175,6 +176,17 @@ func (r *McpSourceResource) Schema(ctx context.Context, req resource.SchemaReque
 				Description: "Pre-registered OAuth client secret. Omit for public clients.",
 				Optional:    true,
 				Sensitive:   true,
+			},
+			"forward_user_token": schema.BoolAttribute{
+				Description: "Whether the gateway sends the signed-in user's access token to this source in the " +
+					"Authorization header. Enable it only for MCP servers you own, since the receiving server can " +
+					"replay the token. Has no effect when external_authorization_url is set. New sources default to " +
+					"false; sources created before this setting existed keep the value the API assigned them.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.Bool{
+					createDefaultBool(false),
+				},
 			},
 			"vendor_id": schema.StringAttribute{
 				Description: "Vendor that owns the source.",
@@ -323,6 +335,7 @@ func (r *McpSourceResource) buildRequest(
 		Scopes:                   stringSlice(ctx, plan.Scopes, diagnostics),
 		ClientID:                 stringPointer(plan.ClientID),
 		ClientSecret:             stringPointer(plan.ClientSecret),
+		ForwardUserToken:         boolPointer(plan.ForwardUserToken),
 	}
 
 	if isCreate {
@@ -361,6 +374,7 @@ func (r *McpSourceResource) applySource(
 	model.Enabled = types.BoolValue(source.Enabled)
 	model.IsLocal = types.BoolValue(source.IsLocal)
 	model.TwoStepCallback = types.BoolValue(source.TwoStepCallback)
+	model.ForwardUserToken = types.BoolValue(source.ForwardUserToken)
 	model.Slug = optionalString(source.Slug)
 	model.ExternalAuthorizationURL = optionalString(source.ExternalAuthorizationURL)
 	model.ClientID = optionalString(source.ClientID)
