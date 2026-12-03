@@ -23,7 +23,8 @@ const sourceResponse = `{
 	"externalAuthorizationUrl": null,
 	"scopes": [],
 	"clientId": null,
-	"clientSecret": null
+	"clientSecret": null,
+	"forwardUserToken": true
 }`
 
 // type and is_local both carry RequiresReplace in the resource schema. Any of them missing from
@@ -71,5 +72,49 @@ func TestSourceDecodesIdentityFields(t *testing.T) {
 	}
 	if len(source.OverrideHeaders) != 1 || source.OverrideHeaders[0].Key != "content-type" {
 		t.Errorf("OverrideHeaders = %+v, want one content-type header", source.OverrideHeaders)
+	}
+}
+
+func TestSourceDecodesForwardUserToken(t *testing.T) {
+	var source Source
+	if err := json.Unmarshal([]byte(sourceResponse), &source); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+
+	if !source.ForwardUserToken {
+		t.Error("ForwardUserToken = false, want true")
+	}
+}
+
+func TestSourceRequestEncodesForwardUserToken(t *testing.T) {
+	disabled := false
+	cases := []struct {
+		name             string
+		forwardUserToken *bool
+		wantKey          bool
+	}{
+		{"explicit false is sent so the toggle can be turned off", &disabled, true},
+		{"unset is omitted so the API keeps the current value", nil, false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			encoded, err := json.Marshal(SourceRequest{ForwardUserToken: testCase.forwardUserToken})
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+
+			var body map[string]interface{}
+			if err := json.Unmarshal(encoded, &body); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+
+			value, present := body["forwardUserToken"]
+			if present != testCase.wantKey {
+				t.Fatalf("forwardUserToken present = %t, want %t in %s", present, testCase.wantKey, encoded)
+			}
+			if present && value != false {
+				t.Errorf("forwardUserToken = %v, want false", value)
+			}
+		})
 	}
 }

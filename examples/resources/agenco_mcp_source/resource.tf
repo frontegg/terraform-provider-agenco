@@ -27,3 +27,12 @@ resource "agenco_mcp_source" "partner_mcp" {
   scopes                     = ["read:tools", "write:tools"]
   two_step_callback          = true
 }
+
+# An MCP server you own that authenticates the signed-in user by their Frontegg access token.
+resource "agenco_mcp_source" "internal_mcp" {
+  application_id     = agenco_application.storefront.id
+  name               = "Internal MCP"
+  type               = "MCP_PROXY"
+  source_url         = "https://mcp.internal.example.com/mcp"
+  forward_user_token = true
+}
