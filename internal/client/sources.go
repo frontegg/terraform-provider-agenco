@@ -32,6 +32,7 @@ type Source struct {
 	Scopes                   []string         `json:"scopes"`
 	ClientID                 *string          `json:"clientId"`
 	ClientSecret             *string          `json:"clientSecret"`
+	ForwardUserToken         bool             `json:"forwardUserToken"`
 }
 
 // SourceRequest creates or updates a source. Type and IsLocal are create-only on the API.
@@ -50,6 +51,7 @@ type SourceRequest struct {
 	Scopes                   []string         `json:"scopes,omitempty"`
 	ClientID                 *string          `json:"clientId,omitempty"`
 	ClientSecret             *string          `json:"clientSecret,omitempty"`
+	ForwardUserToken         *bool            `json:"forwardUserToken,omitempty"`
 }
 
 func (c *Client) CreateSource(ctx context.Context, req SourceRequest) (*Source, error) {
