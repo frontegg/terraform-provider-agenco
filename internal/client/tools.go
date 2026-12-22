@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -126,8 +129,10 @@ func (c *Client) UpsertTools(ctx context.Context, req UpsertToolsRequest) ([]Int
 	return tools, nil
 }
 
-// ImportAndUpsertTools imports a schema and persists the resulting tools against a source.
-func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, schemaType string, schema []byte, filename string) (int, error) {
+// ImportAndUpsertTools imports a schema and persists the resulting tools against a source. With
+// prune set it then deletes the source's tools that the document does not contain. It returns the
+// number of tools written and the number pruned.
+func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, schemaType string, schema []byte, filename string, prune bool) (int, int, error) {
 	var tools []InternalTool
 	var err error
 
@@ -137,13 +142,45 @@ func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, sche
 	case "graphql":
 		tools, err = c.ImportGraphQLSchema(ctx, appID, schema, filename)
 	default:
-		return 0, fmt.Errorf("unsupported schema type %q", schemaType)
+		return 0, 0, fmt.Errorf("unsupported schema type %q", schemaType)
 	}
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if len(tools) == 0 {
-		return 0, nil
+		if prune {
+			return 0, 0, errors.New("the document produced no tools, so nothing was pruned; " +
+				"to remove a source's tools, destroy the resource")
+		}
+		return 0, 0, nil
+	}
+
+	// The whole application is listed, not just the source: a tool name is unique per application,
+	// so upserting a name that another source holds would move that source's tool here and
+	// overwrite it.
+	applicationTools, err := c.ListTools(ctx, appID, "")
+	if err != nil {
+		return 0, 0, err
+	}
+	var existing []InternalTool
+	owners := make(map[string]string, len(applicationTools))
+	active := make(map[string]bool, len(applicationTools))
+	for _, tool := range applicationTools {
+		owners[tool.Name] = tool.SourceID
+		if tool.SourceID == sourceID {
+			existing = append(existing, tool)
+			active[tool.Name] = tool.IsActive
+		}
+	}
+	var taken []string
+	for _, tool := range tools {
+		if owner := owners[tool.Name]; owner != "" && owner != sourceID {
+			taken = append(taken, fmt.Sprintf("%s (source %s)", tool.Name, owner))
+		}
+	}
+	if len(taken) > 0 {
+		return 0, 0, fmt.Errorf("%d tool names in the document already belong to another source of this "+
+			"application, and importing would take those tools over: %s", len(taken), strings.Join(taken, ", "))
 	}
 
 	toolType := "REST"
@@ -152,7 +189,10 @@ func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, sche
 	}
 	for i := range tools {
 		tools[i].SourceID = sourceID
-		tools[i].IsActive = true
+		// Upsert writes isActive from the payload, so always sending true would re-enable tools
+		// that were switched off. Only tools new to the source start active.
+		isActive, found := active[tools[i].Name]
+		tools[i].IsActive = isActive || !found
 		// The import response stamps each tool with its type, but upsert takes the type once at
 		// the top level and overwrites the per-tool value. Clear it so the payload matches what
 		// the dashboard sends.
@@ -161,9 +201,24 @@ func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, sche
 
 	upserted, err := c.UpsertTools(ctx, UpsertToolsRequest{AppID: appID, ToolType: toolType, Tools: tools})
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return len(upserted), nil
+	if !prune {
+		return len(upserted), 0, nil
+	}
+
+	// Matched on the names sent, which are the upsert key, rather than on the response: a tool the
+	// response left out would otherwise be deleted right after it was written.
+	imported := make(map[string]bool, len(tools))
+	for _, tool := range tools {
+		imported[tool.Name] = true
+	}
+	stale := slices.DeleteFunc(existing, func(tool InternalTool) bool { return imported[tool.Name] })
+	pruned, err := c.deleteTools(ctx, appID, stale)
+	if err != nil {
+		return 0, 0, err
+	}
+	return len(upserted), pruned, nil
 }
 
 // ListTools walks every page of an application's tools, optionally narrowed to one source.
@@ -224,8 +279,30 @@ func (c *Client) DeleteTool(ctx context.Context, appID, toolID string) error {
 	return c.delete(ctx, path)
 }
 
-// DeleteToolsByType removes every tool of one type from an application.
-func (c *Client) DeleteToolsByType(ctx context.Context, appID, toolType string) error {
-	path := withQuery(internalToolsPath+"/type", map[string]string{"appId": appID, "toolType": toolType})
-	return c.delete(ctx, path)
+// DeleteSourceTools removes every tool of one source. Tools go one by one because the API's bulk
+// route selects by tool type, which spans every source of the application.
+func (c *Client) DeleteSourceTools(ctx context.Context, appID, sourceID string) error {
+	tools, err := c.ListTools(ctx, appID, sourceID)
+	if err != nil {
+		return err
+	}
+	_, err = c.deleteTools(ctx, appID, tools)
+	return err
+}
+
+// deleteTools deletes each tool and returns how many this call removed. A tool that is already
+// gone is not an error: deleting a source cascades to its tools.
+func (c *Client) deleteTools(ctx context.Context, appID string, tools []InternalTool) (int, error) {
+	deleted := 0
+	for _, tool := range tools {
+		err := c.DeleteTool(ctx, appID, tool.ID)
+		if IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return deleted, fmt.Errorf("delete tool %q: %w", tool.Name, err)
+		}
+		deleted++
+	}
+	return deleted, nil
 }

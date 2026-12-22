@@ -3,12 +3,12 @@
 page_title: "agenco_tools_import Resource - agenco"
 subcategory: ""
 description: |-
-  Imports tools into an MCP source from an OpenAPI or GraphQL document and activates them. The import is re-run whenever the file contents change. Destroying the resource deletes the tools that were imported into the source.
+  Imports tools into an MCP source from an OpenAPI or GraphQL document. Tools new to the source are activated; tools it already has keep their active status. The import is re-run whenever the file contents change, and deletes nothing unless prune is true. It fails rather than take over a tool name that another source of the application already holds. Destroying the resource deletes every tool of this source and none of the application's other sources.
 ---
 
 # agenco_tools_import (Resource)
 
-Imports tools into an MCP source from an OpenAPI or GraphQL document and activates them. The import is re-run whenever the file contents change. Destroying the resource deletes the tools that were imported into the source.
+Imports tools into an MCP source from an OpenAPI or GraphQL document. Tools new to the source are activated; tools it already has keep their active status. The import is re-run whenever the file contents change, and deletes nothing unless prune is true. It fails rather than take over a tool name that another source of the application already holds. Destroying the resource deletes every tool of this source and none of the application's other sources.
 
 ## Example Usage
 
@@ -27,13 +27,18 @@ resource "agenco_tools_import" "orders_api" {
 ### Required
 
 - `application_id` (String) Application the tools are imported into.
-- `schema_file` (String) Path to the OpenAPI or GraphQL document to import.
+- `schema_file` (String) Path to the OpenAPI or GraphQL document to import. It must be readable when Terraform plans.
 - `schema_type` (String) Format of the document. One of: [openapi graphql].
 - `source_id` (String) Source the imported tools are attached to.
+
+### Optional
+
+- `prune` (Boolean) After each import, delete the source's tools that are not in the document. Leave false when a source holds tools from several documents. The import fails if the document yields no tools. Defaults to false.
 
 ### Read-Only
 
 - `id` (String) Synthetic ID, formed as application_id/source_id.
+- `pruned_count` (Number) Number of tools deleted by the last import; 0 when prune is false.
 - `schema_hash` (String) SHA-256 of the imported document, used to detect content changes.
 - `tools_count` (Number) Number of tools written by the last import.
 
@@ -50,5 +55,6 @@ terraform import agenco_tools_import.orders_api 0a1b2c3d-4e5f-6789-abcd-ef012345
 # schema_file and schema_type are not recoverable from the API — nothing records which document
 # produced a tool — so add both to your configuration before importing. schema_hash stays unset,
 # so the next apply re-imports the document and upserts the tools: that rewrites tool definitions
-# for the source, but creates nothing new and deletes nothing.
+# for the source and keeps each tool's active status; it creates nothing new, and deletes nothing
+# unless prune is true.
 ```

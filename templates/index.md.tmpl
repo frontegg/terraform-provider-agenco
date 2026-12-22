@@ -87,6 +87,20 @@ credentials for those.
 | `agenco_custom_integration` | An installed connector instance built from an integration template |
 | `agenco_prompt` | A prompt served to agents alongside the tools |
 
+`agenco_tools_import` is scoped to its source, so an application with several sources can use one
+import per source:
+
+- Editing the document shows up in the plan as a change to `schema_hash` and re-runs the import, so
+  `schema_file` must be readable when Terraform plans.
+- A re-import keeps each existing tool's active status; only tools new to the source are activated.
+- A re-import deletes nothing unless `prune = true`, which then deletes the source's tools that are
+  not in the document and reports how many in `pruned_count`. Leave it `false` when a source holds
+  tools from several documents. With `prune = true`, a document that yields no tools is an error.
+- Tool names are unique per application. An import fails, before writing anything, when the
+  document contains a name that another source of the application already holds.
+- Destroying the resource deletes every tool of its source, however it got there, and no other
+  source's tools.
+
 ### Policies
 
 | Resource | Manages |
@@ -279,8 +293,8 @@ state — so it is the safe way to bring live objects under management.
 One exception to that: `agenco_tools_import` can be imported, but `schema_file` and `schema_type`
 are not recoverable, since nothing in the API records which document produced a tool. Put both in
 configuration before importing. `schema_hash` stays unset, so the next apply re-imports the
-document and upserts the tools — that rewrites tool definitions for the source, but creates nothing
-new and deletes nothing.
+document and upserts the tools — that rewrites tool definitions for the source and keeps each tool's
+active status. It creates nothing new, and deletes nothing unless `prune = true`.
 
 Each resource's page documents its exact import syntax.
 
@@ -443,7 +457,8 @@ values, but it is a write.
 
 **`agenco_tools_import`** re-runs once. Nothing in the API records which document produced a tool, so
 `schema_hash` starts unset and the first apply re-imports your document and upserts the tools. That
-rewrites tool definitions for the source; it creates nothing and deletes nothing.
+rewrites tool definitions for the source; it creates nothing and, with `prune` left at its default
+`false`, deletes nothing.
 
 Nothing else changes. Provider defaults apply only when a resource is *created*, so an imported
 object keeps every value it already has — `type`, `allow_dcr`, `dpop_enforcement_type`, `is_active`
