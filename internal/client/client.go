@@ -24,10 +24,11 @@ const (
 
 // Client is an authenticated Frontegg vendor-scoped API client.
 type Client struct {
-	baseURL    string
-	clientID   string
-	secret     string
-	httpClient *http.Client
+	baseURL       string
+	clientID      string
+	secret        string
+	environmentID string
+	httpClient    *http.Client
 
 	mu          sync.RWMutex
 	accessToken string
@@ -62,13 +63,14 @@ type authResponse struct {
 	ExpiresIn int    `json:"expiresIn"`
 }
 
-// NewClient builds a client against the given API base URL.
-func NewClient(baseURL, clientID, secret string) *Client {
+// NewClient builds a client against the given API base URL. An empty environmentID leaves the choice to the API.
+func NewClient(baseURL, clientID, secret, environmentID string) *Client {
 	return &Client{
-		baseURL:    baseURL,
-		clientID:   clientID,
-		secret:     secret,
-		httpClient: &http.Client{Timeout: requestTimeout},
+		baseURL:       baseURL,
+		clientID:      clientID,
+		secret:        secret,
+		environmentID: environmentID,
+		httpClient:    &http.Client{Timeout: requestTimeout},
 	}
 }
 
@@ -110,6 +112,12 @@ func (c *Client) Authenticate(ctx context.Context) error {
 		return fmt.Errorf("decode auth response: %w", err)
 	}
 
+	if c.environmentID != "" {
+		if err := checkEnvironment(decoded.Token, c.environmentID); err != nil {
+			return err
+		}
+	}
+
 	c.mu.Lock()
 	c.accessToken = decoded.Token
 	c.tokenExpiry = time.Now().Add(time.Duration(decoded.ExpiresIn)*time.Second - tokenRefreshBuffer)
@@ -138,6 +146,15 @@ func (c *Client) accessTokenValue(ctx context.Context) (string, error) {
 	return c.accessToken, nil
 }
 
+func (c *Client) setRequestHeaders(req *http.Request, token, contentType string) {
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Accept", "application/json")
+	if c.environmentID != "" {
+		req.Header.Set(environmentIDHeader, c.environmentID)
+	}
+}
+
 // do issues an authenticated request and decodes a successful JSON body into out when out is non-nil.
 func (c *Client) do(ctx context.Context, method, path string, body, out interface{}) error {
 	token, err := c.accessTokenValue(ctx)
@@ -158,9 +175,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out interfac
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
+	c.setRequestHeaders(req, token, "application/json")
 
 	tflog.Debug(ctx, "calling Frontegg API", map[string]interface{}{"method": method, "path": path})
 

@@ -90,9 +90,7 @@ func (c *Client) importSchema(ctx context.Context, appID string, schema []byte, 
 	if err != nil {
 		return nil, fmt.Errorf("build import request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("Accept", "application/json")
+	c.setRequestHeaders(req, token, writer.FormDataContentType())
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
