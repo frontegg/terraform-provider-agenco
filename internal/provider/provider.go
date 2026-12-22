@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -37,10 +38,11 @@ type AgencoProvider struct {
 
 // AgencoProviderModel is the provider block configuration.
 type AgencoProviderModel struct {
-	Region   types.String `tfsdk:"region"`
-	BaseURL  types.String `tfsdk:"base_url"`
-	ClientID types.String `tfsdk:"client_id"`
-	Secret   types.String `tfsdk:"secret"`
+	Region        types.String `tfsdk:"region"`
+	BaseURL       types.String `tfsdk:"base_url"`
+	ClientID      types.String `tfsdk:"client_id"`
+	Secret        types.String `tfsdk:"secret"`
+	EnvironmentID types.String `tfsdk:"environment_id"`
 }
 
 // New returns a provider factory bound to the given build version.
@@ -70,13 +72,19 @@ func (p *AgencoProvider) Schema(ctx context.Context, req provider.SchemaRequest,
 				Optional:    true,
 			},
 			"client_id": schema.StringAttribute{
-				Description: "Frontegg vendor client ID. Also read from FRONTEGG_CLIENT_ID.",
+				Description: "Client ID of the environment, or of a portal API token. Also read from FRONTEGG_CLIENT_ID.",
 				Optional:    true,
 			},
 			"secret": schema.StringAttribute{
-				Description: "Frontegg vendor API key. Also read from FRONTEGG_SECRET.",
+				Description: "API key of the environment, or secret of a portal API token. Also read from FRONTEGG_SECRET.",
 				Optional:    true,
 				Sensitive:   true,
+			},
+			"environment_id": schema.StringAttribute{
+				Description: "Client ID of the environment to manage. Set it when authenticating with a portal API " +
+					"token, which covers every environment in the account; without it the API uses the oldest one. " +
+					"Not needed with an environment's own client ID and API key. Also read from FRONTEGG_ENVIRONMENT_ID.",
+				Optional: true,
 			},
 		},
 	}
@@ -98,10 +106,20 @@ func (p *AgencoProvider) Configure(ctx context.Context, req provider.ConfigureRe
 		return
 	}
 
+	if config.EnvironmentID.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("environment_id"),
+			"Unknown Frontegg environment",
+			"environment_id must be known at plan time. Move it to a variable or the FRONTEGG_ENVIRONMENT_ID environment variable.",
+		)
+		return
+	}
+
 	region := firstNonEmpty(config.Region, os.Getenv("FRONTEGG_REGION"))
 	baseURL := firstNonEmpty(config.BaseURL, os.Getenv("FRONTEGG_BASE_URL"))
 	clientID := firstNonEmpty(config.ClientID, os.Getenv("FRONTEGG_CLIENT_ID"))
 	secret := firstNonEmpty(config.Secret, os.Getenv("FRONTEGG_SECRET"))
+	environmentID := firstNonEmpty(config.EnvironmentID, os.Getenv("FRONTEGG_ENVIRONMENT_ID"))
 
 	if baseURL == "" {
 		if region == "" {
@@ -137,13 +155,30 @@ func (p *AgencoProvider) Configure(ctx context.Context, req provider.ConfigureRe
 		return
 	}
 
-	apiClient := client.NewClient(baseURL, clientID, secret)
+	apiClient := client.NewClient(baseURL, clientID, secret, environmentID)
 	if err := apiClient.Authenticate(ctx); err != nil {
+		var environmentError *client.EnvironmentError
+		if errors.As(err, &environmentError) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("environment_id"),
+				"Frontegg environment does not match the credentials",
+				environmentError.Error(),
+			)
+			return
+		}
 		resp.Diagnostics.AddError(
 			"Unable to authenticate with the Frontegg API",
 			fmt.Sprintf("Authentication against %s failed: %s", baseURL, err.Error()),
 		)
 		return
+	}
+
+	if environment, found := apiClient.ImplicitEnvironment(); found {
+		resp.Diagnostics.AddAttributeWarning(
+			path.Root("environment_id"),
+			"No Frontegg environment selected",
+			implicitEnvironmentWarning(environment),
+		)
 	}
 
 	resp.DataSourceData = apiClient
@@ -187,6 +222,15 @@ func (p *AgencoProvider) DataSources(ctx context.Context) []func() datasource.Da
 		NewToolsDataSource,
 		NewIntegrationTemplatesDataSource,
 	}
+}
+
+func implicitEnvironmentWarning(environment client.AccountEnvironment) string {
+	target := "the oldest one"
+	if environment.ID != "" {
+		target = fmt.Sprintf("the oldest one, %s (%s)", environment.Name, environment.ID)
+	}
+	return fmt.Sprintf("The credentials cover several environments, so changes apply to %s. "+
+		"Set environment_id or FRONTEGG_ENVIRONMENT_ID to choose the environment.", target)
 }
 
 // validRegions returns the supported region names in stable order.

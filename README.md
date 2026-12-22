@@ -23,8 +23,13 @@ provider "agenco" {
 
 ## Authentication
 
-The provider authenticates with vendor credentials from the Frontegg portal
-(**⚙ Settings → API tokens**), exchanged at `POST /auth/vendor` for a vendor-scoped token.
+The provider exchanges a client ID and secret from the Frontegg portal at `POST /auth/vendor`. Two
+kinds of credentials work:
+
+- **Environment credentials** (**⚙ Settings → API tokens**): full access to the one environment they
+  belong to.
+- **A portal API token** (**Administration → API tokens**): limited to the permissions of the role
+  you give it, and covers every environment in the account. Set `environment_id` to choose one.
 
 | Setting | Argument | Environment variable |
 | --- | --- | --- |
@@ -32,6 +37,7 @@ The provider authenticates with vendor credentials from the Frontegg portal
 | API key | `secret` | `FRONTEGG_SECRET` |
 | Region | `region` | `FRONTEGG_REGION` |
 | Explicit base URL | `base_url` | `FRONTEGG_BASE_URL` |
+| Environment | `environment_id` | `FRONTEGG_ENVIRONMENT_ID` |
 
 Regions: `eu` (default), `us`, `au`, `ca`, `uk`, `stg`. `base_url` overrides `region` when both
 are set.
@@ -40,6 +46,29 @@ Every resource in this provider is vendor-scoped. Tenant-scoped endpoints
 (`/resources/policies/v1/tenant/*`, `/resources/security/v1/*/tenant`) require a user token with
 tenant permissions and are deliberately **not** covered — use the `tenant_id` argument on the
 policy resources to manage tenant-scoped policies with vendor credentials instead.
+
+### Using a portal API token
+
+```hcl
+provider "agenco" {
+  region         = "eu"
+  environment_id = var.frontegg_environment_id # the environment's client ID
+}
+```
+
+The provider checks `environment_id` against the credentials before it changes anything, and stops
+if they do not cover that environment. Without `environment_id`, a portal API token that covers
+several environments applies changes to the oldest one, usually Development, and the provider shows
+a warning. Environment credentials do not need `environment_id`.
+
+`environment_id` chooses the environment for this provider. It does not restrict the token, which
+can still be used against the account's other environments.
+
+The token can only manage what its role allows. Give it a role that covers the resources in your
+configuration. If the role is missing a permission, the API returns a 403 error.
+
+`agenco_identity_configuration` and `agenco_allowed_origins` need full access, so use environment
+credentials for those.
 
 ## Resources
 
