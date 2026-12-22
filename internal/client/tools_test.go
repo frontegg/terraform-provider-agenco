@@ -117,6 +117,17 @@ func TestDeleteSourceToolsLeavesOtherSourcesAlone(t *testing.T) {
 	}
 }
 
+func TestDeleteSourceToolsRefusesAnEmptySource(t *testing.T) {
+	api := &fakeToolsAPI{tools: []InternalTool{tool("a", "orders", true), tool("b", "", true)}}
+
+	if err := api.client(t).DeleteSourceTools(context.Background(), "app", ""); err == nil {
+		t.Error("err = nil, want a refusal")
+	}
+	if len(api.deleted) != 0 {
+		t.Errorf("deleted = %v, want nothing", api.deleted)
+	}
+}
+
 // Prune decides from the document, not from what upsert answers: a tool that was just written
 // must survive a response that fails to list it.
 func TestImportPruneIgnoresUpsertResponse(t *testing.T) {
@@ -193,6 +204,31 @@ func TestImportRefusesToTakeOverToolsOutsideTheSource(t *testing.T) {
 	}
 	if len(api.upsert.Tools) != 0 || len(api.deleted) != 0 {
 		t.Errorf("upserted %d tools and deleted %v, want nothing written", len(api.upsert.Tools), api.deleted)
+	}
+}
+
+func TestImportMatchesNamesWithoutRegardToCase(t *testing.T) {
+	api := &fakeToolsAPI{
+		tools:    []InternalTool{tool("getusers", "orders", false), tool("GetInvoices", "billing", true)},
+		document: document("GetUsers"),
+	}
+	_, pruned, err := api.client(t).ImportAndUpsertTools(
+		context.Background(), "app", "orders", "openapi", []byte("{}"), "api.json", true)
+	if err != nil {
+		t.Fatalf("ImportAndUpsertTools: %v", err)
+	}
+	if pruned != 0 || len(api.deleted) != 0 {
+		t.Errorf("pruned %d, deleted %v, want the renamed tool kept", pruned, api.deleted)
+	}
+	if len(api.upsert.Tools) != 1 || api.upsert.Tools[0].IsActive {
+		t.Errorf("upserted %+v, want the one tool still switched off", api.upsert.Tools)
+	}
+
+	api.document = document("getinvoices")
+	_, _, err = api.client(t).ImportAndUpsertTools(
+		context.Background(), "app", "orders", "openapi", []byte("{}"), "api.json", true)
+	if err == nil || !strings.Contains(err.Error(), "getinvoices (source billing)") {
+		t.Errorf("err = %v, want a refusal to take over billing's tool", err)
 	}
 }
 

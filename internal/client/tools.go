@@ -162,19 +162,22 @@ func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, sche
 	if err != nil {
 		return 0, 0, err
 	}
+	// The API matches tool names without regard to case, so names differing only in case are one
+	// tool: upserting GetUsers rewrites getUsers.
+	key := strings.ToLower
 	var existing []InternalTool
 	owners := make(map[string]string, len(applicationTools))
 	active := make(map[string]bool, len(applicationTools))
 	for _, tool := range applicationTools {
-		owners[tool.Name] = tool.SourceID
+		owners[key(tool.Name)] = tool.SourceID
 		if tool.SourceID == sourceID {
 			existing = append(existing, tool)
-			active[tool.Name] = tool.IsActive
+			active[key(tool.Name)] = tool.IsActive
 		}
 	}
 	var taken []string
 	for _, tool := range tools {
-		switch owner, exists := owners[tool.Name]; {
+		switch owner, exists := owners[key(tool.Name)]; {
 		case !exists || owner == sourceID:
 		case owner == "":
 			taken = append(taken, tool.Name+" (no source)")
@@ -195,7 +198,7 @@ func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, sche
 		tools[i].SourceID = sourceID
 		// Upsert writes isActive from the payload, so always sending true would re-enable tools
 		// that were switched off. Only tools new to the source start active.
-		isActive, found := active[tools[i].Name]
+		isActive, found := active[key(tools[i].Name)]
 		tools[i].IsActive = isActive || !found
 		// The import response stamps each tool with its type, but upsert takes the type once at
 		// the top level and overwrites the per-tool value. Clear it so the payload matches what
@@ -215,9 +218,9 @@ func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, sche
 	// response left out would otherwise be deleted right after it was written.
 	imported := make(map[string]bool, len(tools))
 	for _, tool := range tools {
-		imported[tool.Name] = true
+		imported[key(tool.Name)] = true
 	}
-	stale := slices.DeleteFunc(existing, func(tool InternalTool) bool { return imported[tool.Name] })
+	stale := slices.DeleteFunc(existing, func(tool InternalTool) bool { return imported[key(tool.Name)] })
 	pruned, err := c.deleteTools(ctx, appID, stale)
 	if err != nil {
 		return 0, 0, err
@@ -286,6 +289,10 @@ func (c *Client) DeleteTool(ctx context.Context, appID, toolID string) error {
 // DeleteSourceTools removes every tool of one source. Tools go one by one because the API's bulk
 // route selects by tool type, which spans every source of the application.
 func (c *Client) DeleteSourceTools(ctx context.Context, appID, sourceID string) error {
+	if sourceID == "" {
+		// An empty source lists, and would delete, every tool of the application.
+		return errors.New("a source ID is required to delete a source's tools")
+	}
 	tools, err := c.ListTools(ctx, appID, sourceID)
 	if err != nil {
 		return err

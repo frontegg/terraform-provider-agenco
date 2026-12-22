@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -91,8 +93,8 @@ func (r *ToolsImportResource) Schema(ctx context.Context, req resource.SchemaReq
 				},
 			},
 			"schema_file": schema.StringAttribute{
-				Description: "Path to the OpenAPI or GraphQL document to import. It must be readable when " +
-					"Terraform plans.",
+				Description: "Path to the OpenAPI or GraphQL document to import. A file that does not exist " +
+					"yet when Terraform plans is imported during the apply.",
 				Required: true,
 			},
 			"schema_type": schema.StringAttribute{
@@ -161,8 +163,14 @@ func (r *ToolsImportResource) ModifyPlan(ctx context.Context, req resource.Modif
 		return
 	}
 
+	// A missing file may be written by another resource during this apply. Its hash is not known
+	// until then, so the import is planned.
+	hash := types.StringUnknown()
 	contents, err := os.ReadFile(schemaFile.ValueString())
-	if err != nil {
+	switch {
+	case err == nil:
+		hash = types.StringValue(hashContents(contents))
+	case !errors.Is(err, fs.ErrNotExist):
 		resp.Diagnostics.AddAttributeError(
 			path.Root("schema_file"),
 			"Unable to read schema file",
@@ -171,7 +179,6 @@ func (r *ToolsImportResource) ModifyPlan(ctx context.Context, req resource.Modif
 		return
 	}
 
-	hash := types.StringValue(hashContents(contents))
 	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("schema_hash"), hash)...)
 	// The framework only marks the counts unknown when the configuration changed, and a
 	// re-import triggered by the file alone can change them too.
@@ -250,7 +257,8 @@ func (r *ToolsImportResource) ImportState(ctx context.Context, req resource.Impo
 		"schema_file and schema_type are not recoverable from the API, so schema_hash could not be "+
 			"restored. Add both to your configuration; the next apply re-imports the document and "+
 			"upserts the tools. That rewrites tool definitions for this source and keeps each tool's "+
-			"active status; it creates nothing new, and deletes nothing unless prune is true.",
+			"active status; it creates the tools the document has and the source lacks, and deletes "+
+			"nothing unless prune is true.",
 	)
 }
 

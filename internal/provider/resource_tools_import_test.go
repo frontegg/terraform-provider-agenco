@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
@@ -162,16 +161,15 @@ func TestToolsImportPlan(t *testing.T) {
 		prior    map[string]tftypes.Value // nil on create
 		document string                   // "" leaves no file
 		prune    bool                     // set prune = true in the configuration
-		wantHash string
+		wantHash string                   // "" for a hash not known until apply
 		wantDiff bool
-		wantErr  bool
 	}{
 		{name: "create", document: imported, wantHash: hashContents([]byte(imported)), wantDiff: true},
 		{name: "unchanged", prior: state, document: imported, wantHash: hashContents([]byte(imported))},
 		{name: "unchanged since 1.0.x", prior: oldState, document: imported, wantHash: hashContents([]byte(imported))},
 		{name: "edited document", prior: state, document: edited, wantHash: hashContents([]byte(edited)), wantDiff: true},
 		{name: "prune turned on", prior: state, document: imported, prune: true, wantHash: hashContents([]byte(imported)), wantDiff: true},
-		{name: "missing document", prior: state, wantErr: true},
+		{name: "document not written yet", prior: state, wantDiff: true},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -226,18 +224,16 @@ func TestToolsImportPlan(t *testing.T) {
 					errors = append(errors, diagnostic.Detail)
 				}
 			}
-			if testCase.wantErr {
-				if len(errors) != 1 || !strings.Contains(errors[0], schemaFile) {
-					t.Errorf("errors = %q, want one naming %s", errors, schemaFile)
-				}
-				return
-			}
 			if len(errors) != 0 {
 				t.Fatalf("unexpected errors: %q", errors)
 			}
 
 			planned := decode(plan.PlannedState)
-			if want := text(testCase.wantHash); !planned["schema_hash"].Equal(want) {
+			want := tftypes.NewValue(tftypes.String, tftypes.UnknownValue)
+			if testCase.wantHash != "" {
+				want = text(testCase.wantHash)
+			}
+			if !planned["schema_hash"].Equal(want) {
 				t.Errorf("schema_hash = %s, want %s", planned["schema_hash"], want)
 			}
 			for _, name := range []string{"tools_count", "pruned_count"} {

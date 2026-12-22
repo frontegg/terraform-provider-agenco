@@ -97,8 +97,8 @@ credentials for those.
 `agenco_tools_import` is scoped to its source, so an application with several sources can use one
 import per source:
 
-- Editing the document shows up in the plan as a change to `schema_hash` and re-runs the import, so
-  `schema_file` must be readable when Terraform plans.
+- Editing the document shows up in the plan as a change to `schema_hash` and re-runs the import. A
+  file that does not exist yet when Terraform plans is imported during the apply.
 - A re-import keeps each existing tool's active status; only tools new to the source are activated.
 - A re-import deletes nothing unless `prune = true`, which then deletes the source's tools that are
   not in the document and reports how many in `pruned_count`. Leave it `false` when a source holds
@@ -302,7 +302,8 @@ One exception to that: `agenco_tools_import` can be imported, but `schema_file` 
 are not recoverable, since nothing in the API records which document produced a tool. Put both in
 configuration before importing. `schema_hash` stays unset, so the next apply re-imports the
 document and upserts the tools — that rewrites tool definitions for the source and keeps each tool's
-active status. It creates nothing new, and deletes nothing unless `prune = true`.
+active status. It creates the tools the document has and the source lacks, and deletes nothing
+unless `prune = true`.
 
 Each resource's page documents its exact import syntax.
 
