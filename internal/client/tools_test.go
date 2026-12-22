@@ -174,7 +174,7 @@ func TestImportPrunesToolsMissingFromDocument(t *testing.T) {
 	}
 }
 
-func TestImportRefusesToTakeOverAnotherSourcesTool(t *testing.T) {
+func TestImportRefusesToTakeOverToolsOutsideTheSource(t *testing.T) {
 	api := &fakeToolsAPI{
 		tools: []InternalTool{
 			tool("a", "orders", true),
@@ -187,8 +187,9 @@ func TestImportRefusesToTakeOverAnotherSourcesTool(t *testing.T) {
 	_, _, err := api.client(t).ImportAndUpsertTools(
 		context.Background(), "app", "orders", "openapi", []byte("{}"), "api.json", true)
 
-	if err == nil || !strings.Contains(err.Error(), "b (source billing)") || strings.Contains(err.Error(), "unattached") {
-		t.Errorf("err = %v, want one naming only b and the source that holds it", err)
+	if err == nil || !strings.Contains(err.Error(), "b (source billing)") ||
+		!strings.Contains(err.Error(), "unattached (no source)") || strings.Contains(err.Error(), "a (") {
+		t.Errorf("err = %v, want one naming b with its source and unattached, but not a", err)
 	}
 	if len(api.upsert.Tools) != 0 || len(api.deleted) != 0 {
 		t.Errorf("upserted %d tools and deleted %v, want nothing written", len(api.upsert.Tools), api.deleted)

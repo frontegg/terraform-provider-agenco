@@ -3,12 +3,12 @@
 page_title: "agenco_tools_import Resource - agenco"
 subcategory: ""
 description: |-
-  Imports tools into an MCP source from an OpenAPI or GraphQL document. Tools new to the source are activated; tools it already has keep their active status. The import is re-run whenever the file contents change, and deletes nothing unless prune is true. It fails rather than take over a tool name that another source of the application already holds. Destroying the resource deletes every tool of this source and none of the application's other sources.
+  Imports tools into an MCP source from an OpenAPI or GraphQL document. Tools new to the source are activated; tools it already has keep their active status. The import is re-run whenever the file contents change, and deletes nothing unless prune is true. It fails rather than take over a tool name that a tool outside this source already holds. Destroying the resource deletes every tool of this source and none of the application's other sources.
 ---
 
 # agenco_tools_import (Resource)
 
-Imports tools into an MCP source from an OpenAPI or GraphQL document. Tools new to the source are activated; tools it already has keep their active status. The import is re-run whenever the file contents change, and deletes nothing unless prune is true. It fails rather than take over a tool name that another source of the application already holds. Destroying the resource deletes every tool of this source and none of the application's other sources.
+Imports tools into an MCP source from an OpenAPI or GraphQL document. Tools new to the source are activated; tools it already has keep their active status. The import is re-run whenever the file contents change, and deletes nothing unless prune is true. It fails rather than take over a tool name that a tool outside this source already holds. Destroying the resource deletes every tool of this source and none of the application's other sources.
 
 ## Example Usage
 

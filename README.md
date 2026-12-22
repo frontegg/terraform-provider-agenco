@@ -104,7 +104,8 @@ import per source:
   not in the document and reports how many in `pruned_count`. Leave it `false` when a source holds
   tools from several documents. With `prune = true`, a document that yields no tools is an error.
 - Tool names are unique per application. An import fails, before writing anything, when the
-  document contains a name that another source of the application already holds.
+  document contains a name held by a tool outside this source: one of another source, or one with
+  no source. Move such a tool with `source_id` on `agenco_tool` first if the import should own it.
 - Destroying the resource deletes every tool of its source, however it got there, and no other
   source's tools.
 

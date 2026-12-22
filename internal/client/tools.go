@@ -156,8 +156,8 @@ func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, sche
 	}
 
 	// The whole application is listed, not just the source: a tool name is unique per application,
-	// so upserting a name that another source holds would move that source's tool here and
-	// overwrite it.
+	// so upserting a name held by a tool outside this source would move that tool here and
+	// overwrite it, and a later prune or destroy would delete it.
 	applicationTools, err := c.ListTools(ctx, appID, "")
 	if err != nil {
 		return 0, 0, err
@@ -174,13 +174,17 @@ func (c *Client) ImportAndUpsertTools(ctx context.Context, appID, sourceID, sche
 	}
 	var taken []string
 	for _, tool := range tools {
-		if owner := owners[tool.Name]; owner != "" && owner != sourceID {
+		switch owner, exists := owners[tool.Name]; {
+		case !exists || owner == sourceID:
+		case owner == "":
+			taken = append(taken, tool.Name+" (no source)")
+		default:
 			taken = append(taken, fmt.Sprintf("%s (source %s)", tool.Name, owner))
 		}
 	}
 	if len(taken) > 0 {
-		return 0, 0, fmt.Errorf("%d tool names in the document already belong to another source of this "+
-			"application, and importing would take those tools over: %s", len(taken), strings.Join(taken, ", "))
+		return 0, 0, fmt.Errorf("%d tool names in the document already belong to tools outside this source, "+
+			"and importing would take those tools over: %s", len(taken), strings.Join(taken, ", "))
 	}
 
 	toolType := "REST"
