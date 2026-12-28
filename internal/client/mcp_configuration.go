@@ -22,6 +22,7 @@ type McpConfiguration struct {
 	BehaviorRiskThreshold    string            `json:"behaviorRiskThreshold"`
 	BehaviorRiskActions      map[string]string `json:"behaviorRiskActions"`
 	ListToolPageSize         *int64            `json:"listToolPageSize"`
+	TenantSelectionEnabled   bool              `json:"tenantSelectionEnabled"`
 }
 
 // McpConfigurationRequest creates or updates the configuration for one application.
@@ -37,6 +38,7 @@ type McpConfigurationRequest struct {
 	BehaviorRiskThreshold    string            `json:"behaviorRiskThreshold,omitempty"`
 	BehaviorRiskActions      map[string]string `json:"behaviorRiskActions,omitempty"`
 	ListToolPageSize         *int64            `json:"listToolPageSize,omitempty"`
+	TenantSelectionEnabled   *bool             `json:"tenantSelectionEnabled,omitempty"`
 }
 
 // UpsertMcpConfiguration creates the configuration on first call and updates it afterwards.

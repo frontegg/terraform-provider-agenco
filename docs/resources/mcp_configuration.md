@@ -27,6 +27,9 @@ resource "agenco_mcp_configuration" "tuned" {
   enable_advanced_tools     = true
   integration_tools_enabled = true
 
+  # Users who belong to more than one organization choose which one to sign in to.
+  tenant_selection_enabled = true
+
   behavior_risk_threshold = "medium"
   behavior_risk_actions = {
     low    = "observe"
@@ -57,6 +60,7 @@ resource "agenco_mcp_configuration" "tuned" {
 - `integration_tools_enabled` (Boolean) Whether connector tools from custom integrations are exposed.
 - `list_tool_page_size` (Number) Page size for tools/list responses, between 1 and 500. Leave unset for no paging.
 - `slim_semantic_search_enabled` (Boolean) Whether tool discovery uses the slim semantic search response.
+- `tenant_selection_enabled` (Boolean) Organization selection at login. When enabled, users who belong to more than one organization are prompted to choose which one to sign in to when authenticating through the MCP gateway. Leave unset to keep the stored value; a new configuration starts disabled.
 
 ### Read-Only
 

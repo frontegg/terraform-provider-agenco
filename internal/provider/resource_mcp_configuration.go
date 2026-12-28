@@ -68,6 +68,7 @@ type McpConfigurationResourceModel struct {
 	BehaviorRiskThreshold    types.String `tfsdk:"behavior_risk_threshold"`
 	BehaviorRiskActions      types.Map    `tfsdk:"behavior_risk_actions"`
 	ListToolPageSize         types.Int64  `tfsdk:"list_tool_page_size"`
+	TenantSelectionEnabled   types.Bool   `tfsdk:"tenant_selection_enabled"`
 }
 
 func (r *McpConfigurationResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -178,6 +179,15 @@ func (r *McpConfigurationResource) Schema(ctx context.Context, req resource.Sche
 					int64validator.Between(1, 500),
 				},
 			},
+			// No create default, unlike the other switches: creating is an upsert, so a default would
+			// turn off what an existing configuration has stored.
+			"tenant_selection_enabled": schema.BoolAttribute{
+				Description: "Organization selection at login. When enabled, users who belong to more than one " +
+					"organization are prompted to choose which one to sign in to when authenticating through " +
+					"the MCP gateway. Leave unset to keep the stored value; a new configuration starts disabled.",
+				Optional: true,
+				Computed: true,
+			},
 		},
 	}
 }
@@ -261,6 +271,7 @@ func (r *McpConfigurationResource) upsert(ctx context.Context, plan *McpConfigur
 		BehaviorRiskThreshold:    plan.BehaviorRiskThreshold.ValueString(),
 		BehaviorRiskActions:      stringMap(ctx, plan.BehaviorRiskActions, diagnostics),
 		ListToolPageSize:         int64Pointer(plan.ListToolPageSize),
+		TenantSelectionEnabled:   boolPointer(plan.TenantSelectionEnabled),
 	}
 	if diagnostics.HasError() {
 		return
@@ -291,4 +302,5 @@ func (r *McpConfigurationResource) applyConfiguration(
 	model.BehaviorRiskThreshold = types.StringValue(configuration.BehaviorRiskThreshold)
 	model.BehaviorRiskActions = stringMapValue(ctx, configuration.BehaviorRiskActions, diagnostics)
 	model.ListToolPageSize = optionalInt64(configuration.ListToolPageSize)
+	model.TenantSelectionEnabled = types.BoolValue(configuration.TenantSelectionEnabled)
 }
