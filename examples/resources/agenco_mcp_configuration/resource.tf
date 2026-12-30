@@ -11,9 +11,7 @@ resource "agenco_mcp_configuration" "tuned" {
 
   enable_advanced_tools     = true
   integration_tools_enabled = true
-
-  # Users who belong to more than one organization choose which one to sign in to.
-  tenant_selection_enabled = true
+  tenant_selection_enabled  = true
 
   behavior_risk_threshold = "medium"
   behavior_risk_actions = {

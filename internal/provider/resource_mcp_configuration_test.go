@@ -14,8 +14,7 @@ import (
 
 const mcpConfigurationType = "agenco_mcp_configuration"
 
-// mcpConfigurationHarness drives the resource over the provider protocol against a fake API that,
-// like the real one, keeps the stored tenantSelectionEnabled when a request leaves it out.
+// The fake API keeps the stored tenantSelectionEnabled when a request leaves it out, like the real one.
 type mcpConfigurationHarness struct {
 	t          *testing.T
 	server     tfprotov6.ProviderServer
@@ -79,8 +78,6 @@ func newMcpConfigurationHarness(t *testing.T, stored bool) *mcpConfigurationHarn
 	return harness
 }
 
-// object builds a resource value with every attribute not listed left null. A nil map is the
-// absent object.
 func (h *mcpConfigurationHarness) object(attributes map[string]any) *tfprotov6.DynamicValue {
 	h.t.Helper()
 	value := tftypes.NewValue(h.objectType, nil)
@@ -120,7 +117,6 @@ func (h *mcpConfigurationHarness) tenantSelection(encoded *tfprotov6.DynamicValu
 	return enabled
 }
 
-// apply plans and applies one change, returning the new state.
 func (h *mcpConfigurationHarness) apply(prior, proposed, config *tfprotov6.DynamicValue) *tfprotov6.DynamicValue {
 	h.t.Helper()
 	ctx := context.Background()
@@ -153,8 +149,6 @@ func TestMcpConfigurationSendsTenantSelection(t *testing.T) {
 	}
 }
 
-// Creating is an upsert, so neither the first apply nor a later unrelated change may carry a value
-// for an unset attribute.
 func TestMcpConfigurationUnsetTenantSelectionKeepsStoredValue(t *testing.T) {
 	h := newMcpConfigurationHarness(t, true)
 	config := h.object(map[string]any{"application_id": "app"})
@@ -187,8 +181,7 @@ func TestMcpConfigurationUnsetTenantSelectionKeepsStoredValue(t *testing.T) {
 	}
 }
 
-// State written by v1.2.0 has no tenant_selection_enabled. Refresh must fill it from the API and
-// the following plan must be empty.
+// State from v1.2.0 has no tenant_selection_enabled.
 func TestMcpConfigurationUpgradeFromStateWithoutTenantSelection(t *testing.T) {
 	ctx := context.Background()
 	h := newMcpConfigurationHarness(t, true)

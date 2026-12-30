@@ -179,8 +179,7 @@ func (r *McpConfigurationResource) Schema(ctx context.Context, req resource.Sche
 					int64validator.Between(1, 500),
 				},
 			},
-			// No create default, unlike the other switches: creating is an upsert, so a default would
-			// turn off what an existing configuration has stored.
+			// No default: create is an upsert, so a default would overwrite the stored value.
 			"tenant_selection_enabled": schema.BoolAttribute{
 				Description: "Organization selection at login. When enabled, users who belong to more than one " +
 					"organization are prompted to choose which one to sign in to when authenticating through " +
