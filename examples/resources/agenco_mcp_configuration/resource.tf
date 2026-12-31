@@ -11,6 +11,7 @@ resource "agenco_mcp_configuration" "tuned" {
 
   enable_advanced_tools     = true
   integration_tools_enabled = true
+  tenant_selection_enabled  = true
 
   behavior_risk_threshold = "medium"
   behavior_risk_actions = {

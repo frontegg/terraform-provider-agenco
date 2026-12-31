@@ -71,7 +71,7 @@ credentials for those.
 | --- | --- |
 | `agenco_saas_app` | Whole-flow onboarding: application + hosted login + MCP configuration |
 | `agenco_application` | The Frontegg application every other resource hangs off |
-| `agenco_mcp_configuration` | Per-application MCP gateway settings, behavior risk, tool paging |
+| `agenco_mcp_configuration` | Per-application MCP gateway settings, behavior risk, tool paging, organization selection at login |
 | `agenco_mcp_source` | One upstream a gateway pulls tools from (REST, GraphQL, MCP proxy, …) |
 | `agenco_frontegg_tools_source` | Toggle for the built-in Frontegg tenant tools source |
 | `agenco_source_tools_active_status` | Bulk enable/disable of every tool from one source |
@@ -346,6 +346,7 @@ SaaS-onboarding trace so that a Terraform-created application matches a portal-c
 | `agenco_mcp_configuration.behavior_risk_threshold` | `high` | Matches the server-side default |
 | `enable_advanced_tools`, `slim_semantic_search_enabled`, `integration_tools_enabled` | `false` | Match the server-side defaults |
 | `behavior_risk_actions`, `list_tool_page_size` | unset | The API stores null when omitted |
+| `agenco_mcp_configuration.tenant_selection_enabled` | unset | Omitted from the request, so the stored value is kept; new configurations start at `false` |
 | `agenco_application.type` | `web` | Documented API default |
 | `agenco_application.frontend_stack` | `react` | Documented API default |
 | `agenco_application.is_active` | `true` | Documented API default |
